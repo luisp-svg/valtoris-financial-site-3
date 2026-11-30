@@ -13,7 +13,7 @@ const CRM_SIDEBAR_NAV = getCrmSidebarNavItems()
 const NAV_GROUPS = [
   { label: 'Your day', paths: ['/crm', '/crm/tasks', '/crm/appointments'] },
   { label: 'Clients & leads', paths: ['/crm/contacts', '/crm/households', '/crm/intake', '/crm/campaigns'] },
-  { label: 'Business', paths: ['/crm/pipeline', '/crm/production', '/crm/commissions'] },
+  { label: 'Production & commissions', paths: ['/crm/pipeline', '/crm/production', '/crm/commissions'] },
   { label: 'Team & operations', paths: ['/crm/recruiting', '/crm/operations'] },
 ]
 const groupedPaths = new Set(NAV_GROUPS.flatMap(group => group.paths))
@@ -78,12 +78,12 @@ export default function CrmShell({ children }: CrmShellProps) {
   }
   const nav = (
     <nav className="crm-nav" aria-label="TAC navigation">
-      {NAV_GROUPS.map(group => <section className="tac-nav-group" key={group.label} aria-label={group.label}>
-        <h2>{group.label}</h2>
+      {NAV_GROUPS.map(group => <details className="tac-nav-group" key={group.label} open>
+        <summary>{group.label}</summary>
         {group.paths.flatMap(path => CRM_SIDEBAR_NAV.filter(item => item.path === path && !item.placeholder)).map(renderLink)}
-      </section>)}
+      </details>)}
       {(role === 'owner' || role === 'advisor') && <NavLink to="/crm/academy" className="crm-nav-link">Academy</NavLink>}
-      {otherItems.length > 0 && <section className="tac-nav-group" aria-label="More"><h2>More</h2>{otherItems.map(renderLink)}</section>}
+      {otherItems.length > 0 && <details className="tac-nav-group" open><summary>More</summary>{otherItems.map(renderLink)}</details>}
       {upcomingItems.length > 0 && <details className="tac-nav-upcoming" open={upcomingItems.some(item => pathname.startsWith(item.path)) || undefined}>
         <summary>Coming soon</summary>{upcomingItems.map(renderLink)}
       </details>}
