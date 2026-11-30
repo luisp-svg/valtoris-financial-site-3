@@ -263,23 +263,68 @@ export default function CrmProductionPage() {
   )
   const today = localDateString()
   const [carrierAdvisor, setCarrierAdvisor] = useState('all')
+  const [requestVersion, setRequestVersion] = useState(0)
+  const [requestMessage, setRequestMessage] = useState('')
+  const [savingRequest, setSavingRequest] = useState(false)
+  const [requestHistory, setRequestHistory] = useState<{
+    scope: string
+    latest: Map<string, string> | null
+  } | null>(null)
+  const requestAdvisor = isOwner ? carrierAdvisor : writingAdvisorId
+  const requestScope = JSON.stringify([profile?.id, requestAdvisor, requestVersion])
+  useEffect(() => {
+    if (!requestAdvisor) return
+    let cancelled = false
+    async function loadRequests() {
+      try {
+        const latest = new Map<string, string>()
+        for (let offset = 0; !cancelled; offset += 500) {
+          let query = createSupabaseBrowserClient().from('carrier_contracting_requests')
+            .select('carrier_id,requested_on,advisor_id').order('requested_on', { ascending: false })
+            .order('carrier_id').order('advisor_id').range(offset, offset + 499)
+          if (requestAdvisor !== 'all') query = query.eq('advisor_id', requestAdvisor)
+          const { data, error } = await query
+          if (error) throw error
+          for (const row of data ?? []) {
+            if (!latest.has(row.carrier_id)) latest.set(row.carrier_id, row.requested_on)
+          }
+          if ((data?.length ?? 0) < 500) break
+        }
+        if (!cancelled) setRequestHistory({ scope: requestScope, latest })
+      } catch {
+        if (!cancelled) setRequestHistory({ scope: requestScope, latest: null })
+      }
+    }
+    void loadRequests()
+    return () => { cancelled = true }
+  }, [requestAdvisor, requestScope])
+
   const carrierActivity = useMemo(() => {
-    const rows = new Map(carriers.map(carrier => [carrier.id, {
-      name: carrier.name, count: 0, latest: '',
-    }]))
+    const empty = (name: string) => ({ name, count: 0, latest: '', issued: 0, lastIssue: '' })
+    const rows = new Map(carriers.map(carrier => [carrier.id, empty(carrier.name)]))
     for (const item of items) {
-      if (!isLegitimateSubmittedApplication(item)) continue
-      if (isOwner && carrierAdvisor !== 'all' && !isLoadedWritingAdvisorCase(item, carrierAdvisor)) continue
-      if (!isOwner && !isLoadedWritingAdvisorCase(item, writingAdvisorId)) continue
+      if (item.deleted_at || (requestAdvisor !== 'all' && !isLoadedWritingAdvisorCase(item, requestAdvisor))) continue
+      const row = rows.get(item.carrier_id) ?? empty(item.carrier?.name ?? 'Archived carrier')
       const date = calendarDateOnly(item.submission_date)
-      if (!date || date > today) continue
-      const row = rows.get(item.carrier_id) ?? { name: item.carrier?.name ?? 'Archived carrier', count: 0, latest: '' }
-      row.count += 1
-      if (date > row.latest) row.latest = date
+      if (isLegitimateSubmittedApplication(item) && date && date <= today) {
+        row.count += 1
+        if (date > row.latest) row.latest = date
+      }
+      const issueDate = calendarDateOnly(item.issue_date)
+      if (issueDate && issueDate <= today) {
+        row.issued += 1
+        if (issueDate > row.lastIssue) row.lastIssue = issueDate
+      }
       rows.set(item.carrier_id, row)
     }
+    if (requestHistory?.scope === requestScope) {
+      for (const id of requestHistory.latest?.keys() ?? []) {
+        if (!rows.has(id)) rows.set(id, empty('Archived carrier'))
+      }
+    }
     return Array.from(rows, ([id, row]) => ({ id, ...row })).sort((a, b) => a.latest.localeCompare(b.latest) || a.name.localeCompare(b.name))
-  }, [carriers, items, carrierAdvisor, isOwner, writingAdvisorId, today])
+  }, [carriers, items, requestAdvisor, requestHistory, requestScope, today])
+
   const now = useMemo(() => {
     const parsed = new Date(`${today}T12:00:00`)
     return Number.isNaN(parsed.getTime()) ? new Date() : parsed
@@ -458,22 +503,41 @@ export default function CrmProductionPage() {
 
 
       <section id="carrier-activity" className="crm-panel" aria-labelledby="carrier-activity-title">
-        <h2 id="carrier-activity-title">Carrier submission activity</h2>
-        <p>Life and annuity applications with a recorded submission date. Counts cover loaded history through {today}.</p>
+        <h2 id="carrier-activity-title">Carrier milestones</h2>
+        <p>Contracting request dates are recorded per advisor. Submission and issue totals use dated Life and Annuity cases loaded through {today}.</p>
         {isOwner ? <label className="crm-field">Writing advisor
           <select value={carrierAdvisor} onChange={event => setCarrierAdvisor(event.target.value)}>
             <option value="all">Agency total</option>
             {advisors.map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.display_name}</option>)}
           </select>
         </label> : <p>My writing activity</p>}
+        {requestAdvisor && requestAdvisor !== 'all' && !error && <form onSubmit={async event => {
+          event.preventDefault()
+          if (savingRequest) return
+          const values = new FormData(event.currentTarget)
+          setSavingRequest(true)
+          try {
+            const { error } = await createSupabaseBrowserClient().from('carrier_contracting_requests')
+              .insert({ advisor_id: requestAdvisor, carrier_id: values.get('carrier'), requested_on: values.get('requested') })
+            if (error && error.code !== '23505') throw error
+            setRequestMessage(error ? 'Request already recorded.' : 'Contracting request saved.')
+            setRequestVersion(version => version + 1)
+          } catch { setRequestMessage('Could not save the request. Check your connection and try again.') }
+          finally { setSavingRequest(false) }
+        }}>
+          <label>Carrier <select required name="carrier">{carriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <label> Contracting request date <input required type="date" name="requested" max={today} defaultValue={today} /></label>
+          <button disabled={savingRequest || !carriers.length} type="submit">Record request</button>
+          <span role="status">{requestMessage}</span>
+        </form>}
         {loading ? <p>Loading carrier activity…</p> : error ? <p>Carrier activity unavailable.</p> :
           !isOwner && !writingAdvisorId ? <p>Writing advisor profile unavailable.</p> :
           !carrierActivity.length ? <p>No carriers are available.</p> :
           <div style={{ overflowX: 'auto' }}><table>
-            <thead><tr><th>Carrier</th><th>Submissions</th><th>Last submission</th><th>Days since submission</th></tr></thead>
+            <thead><tr><th>Carrier</th><th>Last contracting request</th><th>Submissions</th><th>Last submission</th><th>Days since submission</th><th>Policies issued</th><th>Last issue date</th></tr></thead>
             <tbody>{carrierActivity.map(row => <tr key={row.id}>
-              <th scope="row">{row.name}</th><td>{row.count}</td><td>{row.latest || 'None recorded'}</td>
-              <td>{row.latest ? (Date.parse(today) - Date.parse(row.latest)) / 86400000 : '—'}</td>
+              <th scope="row">{row.name}</th><td>{requestHistory?.scope !== requestScope ? 'Loading…' : requestHistory.latest === null ? 'Unavailable' : requestHistory.latest.get(row.id) ?? 'None recorded'}</td><td>{row.count}</td><td>{row.latest || 'None recorded'}</td>
+              <td>{row.latest ? (Date.parse(today) - Date.parse(row.latest)) / 86400000 : '—'}</td><td>{row.issued}</td><td>{row.lastIssue || 'None recorded'}</td>
             </tr>)}</tbody>
           </table></div>}
       </section>
