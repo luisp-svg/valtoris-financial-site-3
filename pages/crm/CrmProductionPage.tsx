@@ -6,6 +6,9 @@ import { useCrmAuth } from '../../crm/auth/CrmAuthContext'
 import { crmNoteAuthorUserId } from '../../crm/households/noteAuthor'
 import OperationalNotesDialog from '../../crm/households/OperationalNotesDialog'
 import { localDateString } from '../../crm/dashboard/dates'
+import { isLoadedWritingAdvisorCase } from '../../crm/production/caseWorkspace'
+import { isLegitimateSubmittedApplication } from '../../crm/production/productionMetrics'
+import { calendarDateOnly } from '../../crm/production/dashboardPeriod'
 import ProductionBoard from '../../crm/production/ProductionBoard'
 import ProductionDashboard from '../../crm/production/ProductionDashboard'
 import ProductionQueueCards from '../../crm/production/ProductionQueueCards'
@@ -259,6 +262,24 @@ export default function CrmProductionPage() {
     [items, filters],
   )
   const today = localDateString()
+  const [carrierAdvisor, setCarrierAdvisor] = useState('all')
+  const carrierActivity = useMemo(() => {
+    const rows = new Map(carriers.map(carrier => [carrier.id, {
+      name: carrier.name, count: 0, latest: '',
+    }]))
+    for (const item of items) {
+      if (!isLegitimateSubmittedApplication(item)) continue
+      if (isOwner && carrierAdvisor !== 'all' && !isLoadedWritingAdvisorCase(item, carrierAdvisor)) continue
+      if (!isOwner && !isLoadedWritingAdvisorCase(item, writingAdvisorId)) continue
+      const date = calendarDateOnly(item.submission_date)
+      if (!date || date > today) continue
+      const row = rows.get(item.carrier_id) ?? { name: item.carrier?.name ?? 'Archived carrier', count: 0, latest: '' }
+      row.count += 1
+      if (date > row.latest) row.latest = date
+      rows.set(item.carrier_id, row)
+    }
+    return Array.from(rows, ([id, row]) => ({ id, ...row })).sort((a, b) => a.latest.localeCompare(b.latest) || a.name.localeCompare(b.name))
+  }, [carriers, items, carrierAdvisor, isOwner, writingAdvisorId, today])
   const now = useMemo(() => {
     const parsed = new Date(`${today}T12:00:00`)
     return Number.isNaN(parsed.getTime()) ? new Date() : parsed
@@ -389,6 +410,7 @@ export default function CrmProductionPage() {
         <div className="crm-production-header-actions">
           <Link to="/crm/policies" className="crm-secondary-btn">Policy book</Link>
           <Link to="/crm/production/services" className="crm-secondary-btn">Service production</Link>
+          <a href="#carrier-activity" className="crm-secondary-btn">Carrier activity</a>
           <Link to={ROUTES.crmProductionNew} className="crm-primary-btn">
             New application
           </Link>
@@ -434,6 +456,27 @@ export default function CrmProductionPage() {
       ) : null}
 
 
+
+      <section id="carrier-activity" className="crm-panel" aria-labelledby="carrier-activity-title">
+        <h2 id="carrier-activity-title">Carrier submission activity</h2>
+        <p>Life and annuity applications with a recorded submission date. Counts cover loaded history through {today}.</p>
+        {isOwner ? <label className="crm-field">Writing advisor
+          <select value={carrierAdvisor} onChange={event => setCarrierAdvisor(event.target.value)}>
+            <option value="all">Agency total</option>
+            {advisors.map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.display_name}</option>)}
+          </select>
+        </label> : <p>My writing activity</p>}
+        {loading ? <p>Loading carrier activity…</p> : error ? <p>Carrier activity unavailable.</p> :
+          !isOwner && !writingAdvisorId ? <p>Writing advisor profile unavailable.</p> :
+          !carrierActivity.length ? <p>No carriers are available.</p> :
+          <div style={{ overflowX: 'auto' }}><table>
+            <thead><tr><th>Carrier</th><th>Submissions</th><th>Last submission</th><th>Days since submission</th></tr></thead>
+            <tbody>{carrierActivity.map(row => <tr key={row.id}>
+              <th scope="row">{row.name}</th><td>{row.count}</td><td>{row.latest || 'None recorded'}</td>
+              <td>{row.latest ? (Date.parse(today) - Date.parse(row.latest)) / 86400000 : '—'}</td>
+            </tr>)}</tbody>
+          </table></div>}
+      </section>
 
       <ProductionDashboard
         model={dashboard}
