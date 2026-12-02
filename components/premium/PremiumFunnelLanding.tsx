@@ -155,10 +155,17 @@ export default function PremiumFunnelLanding({
         </p>
         <PublicLink
           className="premium-button"
-          to={priority === "family" ? ROUTES.familyAssessment : priority === "business" ? ROUTES.businessAssessment : `/financial-assessment?focus=${priority}`}
+          to={priority === "family" ? ROUTES.familyAssessment : priority === "business" ? ROUTES.businessAssessment : priority === "home_buyer" ? ROUTES.homeBuyerAssessment : `/financial-assessment?focus=${priority}`}
         >
           {es ? "Comenzar mi evaluación" : "Begin My Assessment"} ↗
         </PublicLink>
+        {priority === "home_buyer" && (
+          <details className="premium-fineprint">
+            <summary>{es ? "Ver un ejemplo para compradores primerizos" : "See a first-time buyer example"}</summary>
+            <p>{es ? "Jordan quiere comprar en seis meses. Ya revisó su crédito y sus deudas. Su próximo paso es elegir un pago mensual cómodo y preguntar cuánto incluiría por impuestos y seguro." : "Jordan hopes to buy in six months and has reviewed their credit and monthly debts. Their next step is to choose a comfortable monthly payment and ask how much of it would go toward taxes and insurance."}</p>
+            <p>{es ? "Tu calificación educativa refleja tus propias respuestas. Un profesional hipotecario puede ayudarte a explorar escenarios y el prestamista determina la preaprobación." : "Your planning grade reflects your own answers. A mortgage professional can walk you through payment scenarios, and the lender determines preapproval."}</p>
+          </details>
+        )}
 
         </div>
       <EditorialVisual
