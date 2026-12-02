@@ -24,5 +24,10 @@ export default function BuyerReadinessPanel({ result, locale }: { result: BuyerR
       </ul>
       <p>{t('Grades: A 93–100; A− 90–92; B+ 87–89; B 83–86; B− 80–82; C+ 77–79; C 73–76; C− 70–72; D+ 67–69; D 60–66; F below 60. Buying timeline, occupancy and lender relationships do not add or subtract points. Higher scores do not promise financing or a better interest rate.', 'Calificaciones: A 93–100; A− 90–92; B+ 87–89; B 83–86; B− 80–82; C+ 77–79; C 73–76; C− 70–72; D+ 67–69; D 60–66; F menos de 60. Plazo de compra, ocupación y relación con prestamistas no cambian puntos. Un puntaje mayor no promete financiamiento ni una mejor tasa.')}</p>
     </details>
+    <section>
+      <h3>{t('Want to walk through a sample payment?', '¿Quieres revisar un ejemplo de pago?')}</h3>
+      <p>{t('You can take this question to your own lender or ask Luis at Valtoris for an introduction. The link opens an email draft to Luis. You decide what to include and whether to send it.', 'Puedes consultar a tu prestamista o pedirle a Luis de Valtoris una presentación. El enlace abre un borrador de correo para Luis. Tú decides qué incluir y si deseas enviarlo.')}</p>
+      <a href={'mailto:luisp@valtorisfinancial.com?subject=' + encodeURIComponent(t('Homebuyer report card | Mortgage introduction request', 'Reporte de preparación | Solicitud de presentación')) + '&body=' + encodeURIComponent(t('Hi Luis, I would like an introduction to a mortgage professional. My buying timeline is ____. My question is ____. You may share my name, email and this question with the professional you introduce.', 'Hola Luis, quisiera que me presentes a un profesional hipotecario. Mi plazo para comprar es ____. Mi pregunta es ____. Puedes compartir mi nombre, correo y esta pregunta con el profesional que me presentes.'))}>{t('Ask Valtoris for an introduction', 'Pedir una presentación a Valtoris')}</a>
+    </section>
   </section>
 }
