@@ -78,7 +78,10 @@ function FinancialAssessmentForm({
   });
   const studentLoanOnly = !consultationOnly && selected.length === 1 && selected[0] === "student_loan";
   const [wantsBooking, setWantsBooking] = useState(false);
-  const [diagnostic, setDiagnostic] = useState<ShortDiagnostic>(() => studentLoanOnly ? { [STUDENT_LOAN_CONCERN]: "", [STUDENT_LOAN_TIMING]: "unknown" } : {});
+  const [diagnostic, setDiagnostic] = useState<ShortDiagnostic>((): ShortDiagnostic => {
+    if (!studentLoanOnly) return {};
+    return { [STUDENT_LOAN_CONCERN]: "", [STUDENT_LOAN_TIMING]: "unknown" };
+  });
   const [contact, setContact] = useState({
     fullName: "",
     email: "",
