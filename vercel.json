@@ -191,6 +191,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "dev/finology-sandbox-20261207": false,
       "docs/pr52-final-verification-20261115": false,
       "docs/pr51-final-verification-20261115": false,
       "docs/pr50-final-verification-20261113": false,

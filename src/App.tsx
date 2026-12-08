@@ -83,6 +83,10 @@ const CrmProductionDetailPage = lazy(() => import('../pages/crm/CrmProductionDet
 
 const SpecialtyReportCardPreview = guidedReportCardsEnabled ? lazy(() => import('../pages/SpecialtyReportCardPreview')) : null
 
+const FinologyPreview = (import.meta.env.DEV || import.meta.env.VITE_TAC_FINOLOGY_PREVIEW === true)
+  ? lazy(() => import('../pages/crm/FinologyPreviewPage'))
+  : null
+
 function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <div className="site-shell">
@@ -340,6 +344,12 @@ export default function App() {
         {/* Public invite/recovery — outside login + protected gates so a recovery session is not bounced to /crm. */}
         <Route path="auth/recovery" element={<CrmPasswordRecoveryPage />} />
         <Route element={<CrmProtectedGate />}>
+          {FinologyPreview && (
+            <Route
+              path="finology-preview"
+              element={<Suspense fallback={<p>Loading Finology preview…</p>}><FinologyPreview /></Suspense>}
+            />
+          )}
           <Route index element={<CrmHomePage />} />
           <Route path="academy" element={<CrmAcademyPage />} />
           <Route path="intake" element={<CrmIntakePage />} />

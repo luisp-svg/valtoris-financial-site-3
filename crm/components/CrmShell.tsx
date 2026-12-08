@@ -82,6 +82,9 @@ export default function CrmShell({ children }: CrmShellProps) {
         <summary>{group.label}</summary>
         {group.paths.flatMap(path => CRM_SIDEBAR_NAV.filter(item => item.path === path && !item.placeholder)).map(renderLink)}
       </details>)}
+      {(import.meta.env.DEV || import.meta.env.VITE_TAC_FINOLOGY_PREVIEW === true) && (
+        <NavLink to="/crm/finology-preview" className="crm-nav-link">Student loan sandbox</NavLink>
+      )}
       {(role === 'owner' || role === 'advisor') && <NavLink to="/crm/academy" className="crm-nav-link">Academy</NavLink>}
       {otherItems.length > 0 && <details className="tac-nav-group" open><summary>More</summary>{otherItems.map(renderLink)}</details>}
       {upcomingItems.length > 0 && <details className="tac-nav-upcoming" open={upcomingItems.some(item => pathname.startsWith(item.path)) || undefined}>

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "pslf_midway",
+    "title": "Head of household, two dependents, 60 qualifying PSLF payments",
+    "agi": 68000,
+    "spouseAgi": null,
+    "dependents": 2,
+    "balance": 108200,
+    "plans": [
+      {
+        "planType": "REPAYMENT ASSISTANCE",
+        "year1MonthlyPayment": 240,
+        "monthsToFinish": 60,
+        "totalOutOfPocket": 14400,
+        "amountForgiven": 105200,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "Pslf"
+      },
+      {
+        "planType": "INCOME BASED",
+        "year1MonthlyPayment": 225,
+        "monthsToFinish": 60,
+        "totalOutOfPocket": 13510,
+        "amountForgiven": 123905,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "Pslf"
+      },
+      {
+        "planType": "STANDARD",
+        "year1MonthlyPayment": 2062,
+        "monthsToFinish": 60,
+        "totalOutOfPocket": 123710.09,
+        "amountForgiven": 0,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "Pslf"
+      }
+    ],
+    "lowestCostLabel": "INCOME BASED",
+    "ruleVersion": "rl1-d5e03ad99bef357d",
+    "verifyUrl": "https://api.finology.tech/v1/verify/47ed1fa6-c56b-439a-a01a-ccbcd74e28f3",
+    "computedAt": "2026-12-07T14:51:26.2110133+00:00",
+    "knownOmissions": [
+      "Projections apply the loan's stated interest rate with no auto-pay reduction. Borrowers on auto pay receive 0.25 points from their servicer, and 1.00 point in total from 2026-07-01 through 2028-06-30 if enrolled by 2026-12-31 (Direct Loans originated after 2012-07-01). Interest, total paid and any forgiven balance are therefore overstated for those borrowers."
+    ]
+  },
+  {
+    "id": "joint_return_two_incomes",
+    "title": "Married filing jointly, two incomes, one dependent",
+    "agi": 145000,
+    "spouseAgi": 95000,
+    "dependents": 1,
+    "balance": 160000,
+    "plans": [
+      {
+        "planType": "REPAYMENT ASSISTANCE",
+        "year1MonthlyPayment": 1950,
+        "monthsToFinish": 109,
+        "totalOutOfPocket": 211893.14,
+        "amountForgiven": 0,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "TimeBased"
+      },
+      {
+        "planType": "INCOME BASED",
+        "year1MonthlyPayment": 1659,
+        "monthsToFinish": 137,
+        "totalOutOfPocket": 226632.17,
+        "amountForgiven": 0,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "TimeBased"
+      },
+      {
+        "planType": "STANDARD",
+        "year1MonthlyPayment": 1814,
+        "monthsToFinish": 120,
+        "totalOutOfPocket": 217706.07,
+        "amountForgiven": 0,
+        "forgivenessTaxesOwed": 0,
+        "forgivenessType": "TimeBased"
+      }
+    ],
+    "lowestCostLabel": "REPAYMENT ASSISTANCE",
+    "ruleVersion": "rl1-d5e03ad99bef357d",
+    "verifyUrl": "https://api.finology.tech/v1/verify/7bc5b412-9dfb-419c-a7a7-692b030c866e",
+    "computedAt": "2026-12-07T14:51:26.4012818+00:00",
+    "knownOmissions": [
+      "Projections apply the loan's stated interest rate with no auto-pay reduction. Borrowers on auto pay receive 0.25 points from their servicer, and 1.00 point in total from 2026-07-01 through 2028-06-30 if enrolled by 2026-12-31 (Direct Loans originated after 2012-07-01). Interest, total paid and any forgiven balance are therefore overstated for those borrowers."
+    ]
+  }
+]

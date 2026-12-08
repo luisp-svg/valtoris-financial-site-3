@@ -1,6 +1,6 @@
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { getServerSupabaseAnonKey, getServerSupabaseUrl } from './env.js'
 
 /**
@@ -9,11 +9,12 @@ import { getServerSupabaseAnonKey, getServerSupabaseUrl } from './env.js'
  * Never uses the service-role key.
  */
 export function createSupabaseServerClient(
-  req: VercelRequest,
-  res: VercelResponse,
+  req: Pick<IncomingMessage, 'headers'>,
+  res: Pick<ServerResponse, 'getHeader' | 'setHeader'>,
+  config?: { url: string; anonKey: string },
 ): SupabaseClient {
-  const url = getServerSupabaseUrl()
-  const anonKey = getServerSupabaseAnonKey()
+  const url = config?.url ?? getServerSupabaseUrl()
+  const anonKey = config?.anonKey ?? getServerSupabaseAnonKey()
 
   if (!url || !anonKey) {
     throw new Error('Missing SUPABASE_URL / SUPABASE_ANON_KEY (or VITE_* fallbacks) on the server.')

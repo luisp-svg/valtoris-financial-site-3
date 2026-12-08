@@ -10,6 +10,13 @@ import { checkRateLimit } from '../../server/ingest/familyReportCard/abuse.js'
  * Never returns or uses the service-role key.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query?.workflow === 'finology-sandbox') {
+    if (process.env.VERCEL_ENV !== 'preview' || process.env.TAC_FINOLOGY_PREVIEW !== '1') {
+      return res.setHeader('Cache-Control', 'no-store').status(404).end()
+    }
+    const { finologyPreviewHandler } = await import('../../server/finology/previewHandler.js')
+    return finologyPreviewHandler(req, res)
+  }
   if (req.query?.workflow === 'student-loans') {
     const { studentLoanHandler } = await import('../../server/studentLoanReview/handler.js')
     return studentLoanHandler(req, res)
