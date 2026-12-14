@@ -23,7 +23,7 @@ export type WorkflowEvent = {
 export function legLabel(leg: PaymentLeg) {
   return leg === "carrier_to_imo" ? "Released to Experior" : "Paid to agent";
 }
-export function paymentTotals(events: readonly PaymentEvent[]) {
+export function paymentTotals(events: readonly Pick<PaymentEvent, "id" | "event_type" | "payment_leg" | "amount_cents" | "reversed_event_id">[]) {
   const reversed = new Set(
     events
       .filter((e) => e.event_type === "reversal")

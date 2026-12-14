@@ -31,6 +31,12 @@ describe("Experior release and agent receipt", () => {
       agentChargebacks: 0,
       carrierChargebacks: 0,
     }));
+  it("shows an agent payment even without a carrier release", () => {
+    const { released, paid } = paymentTotals([
+      e({ id: "agent", payment_leg: "imo_to_agent", amount_cents: 7250 }),
+    ]);
+    expect({ released, paid }).toEqual({ released: 0, paid: 7250 });
+  });
   it("a carrier chargeback leaves agent receipt unchanged", () =>
     expect(
       paymentTotals([

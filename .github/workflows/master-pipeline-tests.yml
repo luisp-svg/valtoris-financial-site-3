@@ -1,0 +1,36 @@
+name: Master Pipeline tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  master-pipeline:
+    name: Targeted Master Pipeline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install dependencies
+        # The committed lockfile installs cleanly with npm 11.
+        run: npx --yes --package=npm@11.16.0 -- npm ci
+
+      - name: Run targeted tests
+        run: >-
+          npm test --
+          crm/opportunities/masterPipelineModel.test.ts
+          crm/opportunities/masterPipeline.db.test.ts
+          crm/commissions/paymentLegs.test.ts

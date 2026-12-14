@@ -1,4 +1,5 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { readAllPages } from '../../lib/readAllPages'
 import { formatActivityTypeLabel as formatPlatformActivityTypeLabel } from '../../platform/activities'
 import { countOpenPolicyCases } from '../production/caseWorkspace'
 import { fetchHouseholdProductionApplications } from '../production/productionApi'
@@ -835,11 +836,12 @@ export async function softDeleteHouseholdMember(
  * Preview slicing happens in `partitionWorkspaceScoringCollections` so Financial
  * Progress scoring receives the complete set (task-title signals).
  */
-async function fetchOpenTasksForHousehold(
+export async function fetchOpenTasksForHousehold(
   supabase: SupabaseClient,
   householdId: string,
+  options?: { all?: boolean },
 ): Promise<HouseholdOpenTaskSummary[]> {
-  const { data, error } = await supabase
+  const query = () => supabase
     .from('tasks')
     .select('id, title, due_date, priority, status, assigned_user_id, workflow_type, assessment_id, lead_id')
     .eq('household_id', householdId)
@@ -848,7 +850,11 @@ async function fetchOpenTasksForHousehold(
     .order('due_date', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
 
+  const { data, error } = options?.all
+    ? { data: await readAllPages((start, end) => query().order('id').range(start, end)), error: null }
+    : await query()
   if (error) throw error
+
   return (data ?? []).map((row) => ({
     id: String(row.id),
     title: String(row.title),
