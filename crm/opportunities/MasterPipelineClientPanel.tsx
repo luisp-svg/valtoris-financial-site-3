@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom'
 import { crmHouseholdPath, crmOpportunityPath, crmProductionPath } from '../../constants/routes'
 import { readAllPages } from '../../lib/readAllPages'
 import { createSupabaseBrowserClient } from '../../lib/supabase/client'
+import { legLabel, paymentTotals, type PaymentEvent, type PaymentLeg } from '../commissions/paymentLegs'
 import { formatDateLabel } from '../dashboard/dates'
 import InsuranceQuotesWidget from '../households/ClientWorkspace/widgets/InsuranceQuotesWidget'
 import { fetchOpenTasksForHousehold } from '../households/householdsApi'
 import { fetchHouseholdNotes } from '../households/notesApi'
 import { formatCommissionEventTypeLabel } from '../production/compensationLabels'
-import { fetchLiveExpectedCompensations, fetchWritingCommissionSnapshot } from '../production/compensationApi'
+import { fetchLiveExpectedCompensations } from '../production/compensationApi'
 import { fetchHouseholdProductionApplications } from '../production/productionApi'
 import { fetchMasterEstimates, fetchMasterQuotes, parsePipelineDollars, type MasterQuote } from './masterPipelineApi'
 import { pipelineMoney } from './masterPipelineModel'
@@ -20,7 +21,7 @@ async function fetchHouseholdCommissions(householdId: string) {
   const [applications, service] = await Promise.all([
     fetchHouseholdProductionApplications(db, householdId, { all: true }),
     readAllPages((start, end) => db.from('service_production_allocations')
-      .select('id,expected_cents,advisor_profiles(display_name),service_production_records!inner(household_id,deleted_at,product_name)')
+      .select('id,record_id,expected_cents,advisor_profiles(display_name),service_production_records!inner(household_id,deleted_at,product_name)')
       .is('effective_to', null).eq('service_production_records.household_id', householdId)
       .is('service_production_records.deleted_at', null).order('id').range(start, end)),
   ])
@@ -129,24 +130,46 @@ function OpportunityRevenue({ item, estimate, quotes, onChanged }: {
   </details>
 }
 
-function ActualCommission({ applicationId }: { applicationId: string }) {
-  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchWritingCommissionSnapshot>>>()
+type CommissionSource = 'application_id' | 'service_record_id'
+type CommissionPayment = Pick<PaymentEvent, 'id' | 'payment_leg' | 'event_type' | 'amount_cents' | 'reversed_event_id'>
+
+function CommissionPayments({ source, id }: { source: CommissionSource; id: string }) {
+  const [result, setResult] = useState<CommissionPayment[] | 'error'>()
   useEffect(() => {
     let cancelled = false
-    void fetchWritingCommissionSnapshot(createSupabaseBrowserClient(), applicationId).then(
-      value => { if (!cancelled) setResult(value) },
-      () => { if (!cancelled) setResult({ ok: false, message: 'Unable to load actual commission.' }) },
+    const db = createSupabaseBrowserClient()
+    void readAllPages<CommissionPayment>((start, end) => db.from('policy_writing_commission_events')
+      .select('id,payment_leg,event_type,amount_cents,reversed_event_id')
+      .eq(source, id).order('id').range(start, end)).then(
+      events => { if (!cancelled) setResult(events) },
+      () => { if (!cancelled) setResult('error') },
     )
     return () => { cancelled = true }
-  }, [applicationId])
-  if (!result) return <p role="status">Loading actual commission…</p>
-  if (!result.ok) return <p role="alert">{result.message}</p>
-  const { snapshot } = result
-  const events = [...snapshot.accounts.flatMap(account => account.events), ...snapshot.unattributedEvents]
-  return events.length ? <>
-    <p>Net actual {pipelineMoney(snapshot.totals.net_actual_cents)}</p>
-    <ul>{events.map(event => <li key={event.id}>{formatCommissionEventTypeLabel(event.event_type)} · {pipelineMoney(event.amount_cents)}</li>)}</ul>
-  </> : <p>No visible commission payments.</p>
+  }, [source, id])
+  if (!result) return <p role="status">Loading commission payments…</p>
+  if (result === 'error') return <p role="alert">Unable to load commission payments.</p>
+  const totals = paymentTotals(result)
+  const legs: Array<[PaymentLeg, number]> = [['carrier_to_imo', totals.released], ['imo_to_agent', totals.paid]]
+  return <dl>
+    {legs.map(([leg, net]) => {
+      const events = result.filter(event => event.payment_leg === leg)
+      return <div key={leg}>
+        <dt>{legLabel(leg)}</dt>
+        <dd>{events.length ? <>
+          <p>Net {pipelineMoney(net)}</p>
+          <ul>{events.map(event => <li key={event.id}>{formatCommissionEventTypeLabel(event.event_type)} · {pipelineMoney(event.amount_cents)}</li>)}</ul>
+        </> : 'No visible payments'}</dd>
+      </div>
+    })}
+  </dl>
+}
+
+function CommissionPaymentDetails({ source, id }: { source: CommissionSource; id: string }) {
+  const [open, setOpen] = useState(false)
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Commission payments</summary>
+    {open ? <CommissionPayments source={source} id={id} /> : null}
+  </details>
 }
 
 export default function MasterPipelineClientPanel({ householdId, onRevenueChanged }: {
@@ -155,7 +178,6 @@ export default function MasterPipelineClientPanel({ householdId, onRevenueChange
 }) {
   const [revision, setRevision] = useState(0)
   const [panel, setPanel] = useState<Awaited<ReturnType<typeof loadPanel>>>()
-  const [commissionCase, setCommissionCase] = useState<string>()
   useEffect(() => {
     let cancelled = false
     void loadPanel(householdId).then(value => { if (!cancelled) setPanel(value) })
@@ -191,16 +213,20 @@ export default function MasterPipelineClientPanel({ householdId, onRevenueChange
             {(expected.get(application.id) ?? []).map(row => <p key={row.id}>
               {row.advisor_display_name ?? 'Writing advisor'} · Expected {pipelineMoney(row.expected_compensation_cents)}
             </p>)}
-            <button type="button" className="crm-text-btn" aria-expanded={commissionCase === application.id}
-              onClick={() => setCommissionCase(previous => previous === application.id ? undefined : application.id)}>
-              {commissionCase === application.id ? 'Hide actual commission' : 'Show actual commission'}
-            </button>
-            {commissionCase === application.id ? <ActualCommission applicationId={application.id} /> : null}
+            <CommissionPaymentDetails source="application_id" id={application.id} />
           </div>)}
-          {service.map(row => {
-            const record = Array.isArray(row.service_production_records) ? row.service_production_records[0] : row.service_production_records
-            const advisor = Array.isArray(row.advisor_profiles) ? row.advisor_profiles[0] : row.advisor_profiles
-            return <p key={row.id}>{record?.product_name ?? 'Service case'} · {advisor?.display_name ?? 'Advisor'} · Expected {pipelineMoney(row.expected_cents)}</p>
+          {[...new Set(service.map(row => row.record_id))].map(recordId => {
+            const allocations = service.filter(row => row.record_id === recordId)
+            const detail = allocations[0].service_production_records
+            const record = Array.isArray(detail) ? detail[0] : detail
+            return <div key={recordId} className="master-client-section">
+              <p>{record?.product_name ?? 'Service case'}</p>
+              {allocations.map(row => {
+                const advisor = Array.isArray(row.advisor_profiles) ? row.advisor_profiles[0] : row.advisor_profiles
+                return <p key={row.id}>{advisor?.display_name ?? 'Advisor'} · Expected {pipelineMoney(row.expected_cents)}</p>
+              })}
+              <CommissionPaymentDetails source="service_record_id" id={recordId} />
+            </div>
           })}
         </>}</Result>
       </section>

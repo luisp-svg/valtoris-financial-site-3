@@ -100,3 +100,8 @@
   .master-table td { min-inline-size: 10rem; }
   .master-table th, .master-table td { padding: .45rem; }
 }
+
+.master-stage-targets { display: flex; flex-wrap: wrap; gap: .25rem; }
+.master-stage-target { border: 1px solid transparent; border-radius: .3rem; padding: .15rem .3rem; }
+.master-stage-target[data-available="true"] { border-color: #789ab9; background: #f1f7fd; }
+.master-stage-target[data-over="true"] { border-color: #2a6090; background: #d5e8fa; }

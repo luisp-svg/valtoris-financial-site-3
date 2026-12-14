@@ -39,6 +39,17 @@ describe('master pipeline layout and totals', () => {
     expect(catalog.destinations(deal('a', identified, 'loans'), 'processing')).toEqual([fulfillment, processing])
   })
 
+  it('limits an exact-stage drop to opportunities that can move to that stage', () => {
+    const needed = stage('1', 'pc', 'information_needed')
+    const requested = stage('2', 'pc', 'quote_requested')
+    const other = stage('3', 'life', 'fact_finder')
+    const catalog = createMasterStageCatalog([needed, requested, other])
+    expect(catalog.columnFor(needed)).toBe(catalog.columnFor(requested))
+    expect(catalog.destinations(deal('a', needed, 'pc'), 'discovery', requested.id)).toEqual([requested])
+    expect(catalog.destinations(deal('b', requested, 'pc'), 'discovery', requested.id)).toEqual([])
+    expect(catalog.destinations(deal('c', other, 'pc'), 'discovery', requested.id)).toEqual([])
+  })
+
   it('sums visible active deals, keeps zero values and excludes closed opportunities', () => {
     const pc = stage('1', 'pc', 'opportunity_identified')
     const items = [deal('a', pc, 'pc'), deal('b', pc, 'pc', 'on_hold'), deal('c', pc, 'pc', 'won'), deal('d', pc, 'pc')]

@@ -1,4 +1,4 @@
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HorizontalScroll from '../components/ui/HorizontalScroll'
 import { createSupabaseBrowserClient } from '../../lib/supabase/client'
@@ -41,18 +41,39 @@ function ClientName({ group, columns, disabled, onOpen, onMove }: {
   </li>
 }
 
-function StageCell({ verticalId, column, available, stageNames, children }: {
+function ExactStageTarget({ stage, verticalId, column, available }: {
+  stage: OpportunityStageOption
+  verticalId: string
+  column: MasterColumn
+  available: boolean
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `stage:${verticalId}:${stage.id}`,
+    data: { verticalId, column, stageId: stage.id },
+    disabled: !available,
+  })
+  return <span ref={setNodeRef} className="master-stage-target" data-available={available} data-over={isOver}>
+    {stage.name}
+  </span>
+}
+
+function StageCell({ verticalId, column, available, stageNames, exactStages, eligibleStageIds, children }: {
   verticalId: string
   column: MasterColumn
   available: boolean
   stageNames: string[]
+  exactStages: OpportunityStageOption[]
+  eligibleStageIds: Set<string>
   children: ReactNode
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: masterCellId(verticalId, column), data: { verticalId, column }, disabled: !available,
   })
   return <td ref={setNodeRef} className={isOver ? 'master-cell is-over' : 'master-cell'}>
-    {stageNames.length ? <div className="master-stage-names">{stageNames.join(' · ')}</div> : null}
+    {exactStages.length > 1 ? <div className="master-stage-names master-stage-targets">
+      {exactStages.map(stage => <ExactStageTarget key={stage.id} stage={stage} verticalId={verticalId}
+        column={column} available={eligibleStageIds.has(stage.id)} />)}
+    </div> : stageNames.length ? <div className="master-stage-names">{stageNames.join(' · ')}</div> : null}
     <ul className="master-cell-list">{children}</ul>
   </td>
 }
@@ -173,9 +194,9 @@ export default function MasterPipelineBoard({ items, allItems, loading, onChange
     return [...rows]
   }, [catalog, items])
 
-  function requestMove(group: MasterClient, column: MasterColumn) {
+  function requestMove(group: MasterClient, column: MasterColumn, exactStageId?: string) {
     if (loading || pending) return
-    const choices = group.items.map(item => ({ item, stages: stages.destinations(item, column) })).filter(choice => choice.stages.length)
+    const choices = group.items.map(item => ({ item, stages: stages.destinations(item, column, exactStageId) })).filter(choice => choice.stages.length)
     if (choices.length) setPending({ group, choices })
   }
 
@@ -183,7 +204,9 @@ export default function MasterPipelineBoard({ items, allItems, loading, onChange
     setActive(undefined)
     const group = event.active.data.current?.group as MasterClient | undefined
     const target = event.over?.data.current
-    if (group && target?.verticalId === group.verticalId && target.column !== group.column) requestMove(group, target.column)
+    if (group && target?.verticalId === group.verticalId && (target.stageId || target.column !== group.column)) {
+      requestMove(group, target.column, target.stageId)
+    }
   }
 
   async function saveMove(move: PendingMove, selected: ReadonlyMap<string, string>) {
@@ -206,7 +229,7 @@ export default function MasterPipelineBoard({ items, allItems, loading, onChange
       <button type="button" className="crm-text-btn" onClick={() => setRevision(value => value + 1)}>Retry</button>
     </p> : null}
     {!catalog && !catalogError ? <p role="status">Loading master pipeline…</p> : null}
-    {catalog ? <DndContext sensors={sensors} accessibility={{ screenReaderInstructions: { draggable:
+    {catalog ? <DndContext sensors={sensors} collisionDetection={pointerWithin} accessibility={{ screenReaderInstructions: { draggable:
       'Press Enter to open client details. Use the Move menu to change stages with a keyboard.',
     } }} onDragStart={event => setActive(event.active.data.current?.group)}
       onDragCancel={() => setActive(undefined)} onDragEnd={endDrag}>
@@ -215,6 +238,7 @@ export default function MasterPipelineBoard({ items, allItems, loading, onChange
           <thead><tr><th scope="col">Business vertical</th>{MASTER_COLUMNS.map(([id, label]) => <th scope="col" key={id}>{label}</th>)}</tr></thead>
           <tbody>{verticals.map(([verticalId, name]) => {
             const pipelineIds = new Set(catalog.pipelines.filter(pipeline => pipeline.service_vertical_id === verticalId).map(pipeline => pipeline.id))
+            for (const item of items) if (item.service_vertical_id === verticalId) pipelineIds.add(item.pipeline_id)
             const verticalStages = catalog.stages.filter(stage => pipelineIds.has(stage.pipeline_id))
             const revenue = totals?.get(verticalId)
             return <tr key={verticalId}>
@@ -229,10 +253,17 @@ export default function MasterPipelineBoard({ items, allItems, loading, onChange
                 const clients = cells.get(masterCellId(verticalId, column))
                 const available = !!active && active.verticalId === verticalId && active.column !== column &&
                   active.items.some(item => stages.destinations(item, column).length > 0)
-                const stageNames = [...new Set(verticalStages.filter(stage => stages.columnFor(stage) === column).map(stage => stage.name))]
+                const exactStages = verticalStages.filter(stage => stages.columnFor(stage) === column)
+                const eligibleStageIds = new Set<string>()
+                if (active && active.verticalId === verticalId && active.column === column && !loading && !catalogError) {
+                  for (const item of active.items) {
+                    for (const stage of stages.destinations(item, column)) eligibleStageIds.add(stage.id)
+                  }
+                }
+                const stageNames = [...new Set(exactStages.map(stage => stage.name))]
                   .filter(stageName => stageName !== heading)
                 return <StageCell key={column} verticalId={verticalId} column={column} available={available && !loading}
-                  stageNames={stageNames} >
+                  stageNames={stageNames} exactStages={exactStages} eligibleStageIds={eligibleStageIds}>
                   {[...(clients?.values() ?? [])].sort((a, b) => a.label.localeCompare(b.label)).map(group =>
                     <ClientName key={group.id} group={group} disabled={loading || catalogError}
                       columns={MASTER_COLUMNS.filter(([id]) => group.items.some(item => stages.destinations(item, id).length > 0))}

@@ -50,9 +50,10 @@ export function createMasterStageCatalog(stages: readonly OpportunityStageOption
     columnForItem: (item: OpportunityListItem) => columnFor(byId.get(item.stage_id)),
     byPipeline,
     columnFor,
-    destinations(item: OpportunityListItem, column: MasterColumn) {
+    destinations(item: OpportunityListItem, column: MasterColumn, exactStageId?: string) {
       return (byPipeline.get(item.pipeline_id) ?? []).filter(stage =>
         stage.id !== item.stage_id && columnFor(stage) === column &&
+        (!exactStageId || stage.id === exactStageId) &&
         !(loanPipelines.has(stage.pipeline_id) && stage.code === 'identified'),
       )
     },
