@@ -2,7 +2,7 @@ import HorizontalScroll from '../../crm/components/ui/HorizontalScroll'
 import { closedMonthFromParams, filterClosedMonth } from '../../crm/dashboard/shortcutFilters'
 import PipelineBoard from '../../crm/opportunities/PipelineBoard'
 import { EMPTY_PIPELINE_FILTERS, filterPipelineScope, pipelineFilterOptions, pipelineStageSummary } from '../../crm/opportunities/pipelineFilters'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import OpportunityFormDialog from '../../crm/opportunities/OpportunityFormDialog'
 import OpportunityPipelineCard from '../../crm/opportunities/OpportunityPipelineCard'
@@ -35,6 +35,8 @@ import type { OpportunityDetail, OpportunityListItem, OpportunityStageOption } f
 import { crmOpportunityPath } from '../../constants/routes'
 import { createSupabaseBrowserClient } from '../../lib/supabase/client'
 
+const MasterPipelineBoard = lazy(() => import('../../crm/opportunities/MasterPipelineBoard'))
+
 export default function CrmOpportunitiesPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -43,7 +45,7 @@ export default function CrmOpportunitiesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [layout, setLayout] = useState<'board' | 'list'>('board')
+  const [layout, setLayout] = useState<'board' | 'list' | 'master'>('board')
   const [boardStages, setBoardStages] = useState<OpportunityStageOption[]>([])
   const [filters, setFilters] = useState(EMPTY_PIPELINE_FILTERS)
   const [view, setView] = useState<PipelineView>(() => pipelineViewFromSearchParams(searchParams))
@@ -345,9 +347,15 @@ export default function CrmOpportunitiesPage() {
         ) : null}
 
         <div className="crm-pipeline-layout" role="group" aria-label="Pipeline layout">
+          <button type="button" className="crm-secondary-btn" aria-pressed={layout === 'master'} onClick={() => setLayout('master')}>Master</button>
           <button type="button" className="crm-secondary-btn" aria-pressed={layout==='board'} onClick={()=>setLayout('board')}>Board</button>
           <button type="button" className="crm-secondary-btn" aria-pressed={layout==='list'} onClick={()=>setLayout('list')}>List</button>
         </div>
+        {layout === 'master' && !error ? (
+          <Suspense fallback={<p role="status">Loading master pipeline…</p>}>
+            <MasterPipelineBoard items={filteredOpportunities} allItems={opportunities} loading={loading} onChanged={() => setReloadKey(key => key + 1)} />
+          </Suspense>
+        ) : null}
         {viewState.kind === 'ready' && layout === 'board' ? <PipelineBoard items={filteredOpportunities} allItems={opportunities} stages={boardStages} onChanged={()=>setReloadKey(key=>key+1)}/> : null}
         {viewState.kind === 'ready' && layout === 'list' ? (
           <>

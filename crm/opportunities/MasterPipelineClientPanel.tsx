@@ -1,0 +1,223 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { crmHouseholdPath, crmOpportunityPath, crmProductionPath } from '../../constants/routes'
+import { readAllPages } from '../../lib/readAllPages'
+import { createSupabaseBrowserClient } from '../../lib/supabase/client'
+import { formatDateLabel } from '../dashboard/dates'
+import InsuranceQuotesWidget from '../households/ClientWorkspace/widgets/InsuranceQuotesWidget'
+import { fetchOpenTasksForHousehold } from '../households/householdsApi'
+import { fetchHouseholdNotes } from '../households/notesApi'
+import { formatCommissionEventTypeLabel } from '../production/compensationLabels'
+import { fetchLiveExpectedCompensations, fetchWritingCommissionSnapshot } from '../production/compensationApi'
+import { fetchHouseholdProductionApplications } from '../production/productionApi'
+import { fetchMasterEstimates, fetchMasterQuotes, parsePipelineDollars, type MasterQuote } from './masterPipelineApi'
+import { pipelineMoney } from './masterPipelineModel'
+import { fetchPipelineOpportunities, formatOpportunityStatusLabel } from './opportunitiesApi'
+import type { OpportunityListItem } from './types'
+
+async function fetchHouseholdCommissions(householdId: string) {
+  const db = createSupabaseBrowserClient()
+  const [applications, service] = await Promise.all([
+    fetchHouseholdProductionApplications(db, householdId, { all: true }),
+    readAllPages((start, end) => db.from('service_production_allocations')
+      .select('id,expected_cents,advisor_profiles(display_name),service_production_records!inner(household_id,deleted_at,product_name)')
+      .is('effective_to', null).eq('service_production_records.household_id', householdId)
+      .is('service_production_records.deleted_at', null).order('id').range(start, end)),
+  ])
+  const expected = await fetchLiveExpectedCompensations(db, applications.map(application => application.id))
+  return { applications, expected, service }
+}
+
+async function loadPanel(householdId: string) {
+  const db = createSupabaseBrowserClient()
+  const [opportunities, quotes, estimates, notes, tasks, commissions] = await Promise.allSettled([
+    fetchPipelineOpportunities(db, householdId),
+    fetchMasterQuotes(db, householdId),
+    fetchMasterEstimates(db, householdId),
+    fetchHouseholdNotes(db, householdId, { all: true }),
+    fetchOpenTasksForHousehold(db, householdId, { all: true }),
+    fetchHouseholdCommissions(householdId),
+  ])
+  return { opportunities, quotes, estimates, notes, tasks, commissions }
+}
+
+function Result<T>({ result, children }: { result: PromiseSettledResult<T>; children: (value: T) => ReactNode }) {
+  return result.status === 'fulfilled' ? children(result.value) : <p role="alert">Unable to load this section.</p>
+}
+
+function OpportunityRevenue({ item, estimate, quotes, onChanged }: {
+  item: OpportunityListItem
+  estimate: number | undefined
+  quotes: MasterQuote[]
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [estimateDraft, setEstimateDraft] = useState(estimate == null ? '' : (estimate / 100).toFixed(2))
+  const [option, setOption] = useState('')
+  const [amount, setAmount] = useState('')
+  const open = item.status === 'open' || item.status === 'on_hold'
+
+  async function write(event: FormEvent<HTMLFormElement>, action: 'estimate' | 'add' | 'select') {
+    event.preventDefault()
+    if (busy) return
+    setError('')
+    let cents: number | null = null
+    try {
+      if (action === 'add') cents = parsePipelineDollars(amount)
+      if (action === 'estimate' && estimateDraft.trim()) cents = parsePipelineDollars(estimateDraft)
+    } catch (err) {
+      setError((err as Error).message)
+      return
+    }
+    setBusy(true)
+    try {
+      const db = createSupabaseBrowserClient()
+      if (action === 'estimate') {
+        const { data, error } = await db.from('opportunities').update({ estimated_revenue_cents: cents })
+          .eq('id', item.id).eq('updated_at', item.updated_at).in('status', ['open', 'on_hold']).select('id').maybeSingle()
+        if (error || !data) throw error ?? new Error('Opportunity changed')
+      } else if (action === 'add') {
+        const { error } = await db.from('opportunity_quotes')
+          .insert({ opportunity_id: item.id, label: option.trim(), revenue_cents: cents })
+        if (error) throw error
+        setOption('')
+        setAmount('')
+      } else {
+        const form = new FormData(event.currentTarget)
+        const { error } = await db.rpc('select_opportunity_pending_quote', {
+          p_opportunity_id: item.id, p_quote_id: form.get('pendingQuote') || null,
+        })
+        if (error) throw error
+      }
+      onChanged()
+    } catch {
+      setError('Unable to save. Refresh the client details and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const selected = quotes.find(quote => quote.selected_for_pending_revenue)
+  return <details className="master-client-section">
+    <summary>Revenue and quote options</summary>
+    <p>Potential revenue {pipelineMoney(estimate)}</p>
+    {quotes.length ? <ul>{quotes.map(quote => <li key={quote.id}>
+      {quote.label} · {pipelineMoney(quote.revenue_cents)}{quote.selected_for_pending_revenue && open ? ' · Counted as pending' : ''}
+    </li>)}</ul> : <p>No priced quote options.</p>}
+    {open ? <>
+      <form onSubmit={event => void write(event, 'estimate')}>
+        <label>Estimated revenue (USD)<input inputMode="decimal" value={estimateDraft} onChange={event => setEstimateDraft(event.target.value)} /></label>
+        <button type="submit" disabled={busy} className="crm-secondary-btn">Save estimate</button>
+      </form>
+      <form onSubmit={event => void write(event, 'add')}>
+        <label>Quote option name<input required maxLength={160} value={option} onChange={event => setOption(event.target.value)} /></label>
+        <label>Quoted revenue (USD)<input required inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></label>
+        <button type="submit" disabled={busy || !option.trim()} className="crm-secondary-btn">Add quote option</button>
+      </form>
+      {quotes.length ? <form onSubmit={event => void write(event, 'select')}>
+        <label>Quote counted as pending
+          <select name="pendingQuote" key={selected?.id ?? 'none'} defaultValue={selected?.id ?? ''}>
+            <option value="">None</option>
+            {quotes.map(quote => <option key={quote.id} value={quote.id}>{quote.label}</option>)}
+          </select>
+        </label>
+        <button type="submit" disabled={busy} className="crm-secondary-btn">Save pending quote</button>
+      </form> : null}
+    </> : null}
+    {error ? <p role="alert">{error}</p> : null}
+  </details>
+}
+
+function ActualCommission({ applicationId }: { applicationId: string }) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchWritingCommissionSnapshot>>>()
+  useEffect(() => {
+    let cancelled = false
+    void fetchWritingCommissionSnapshot(createSupabaseBrowserClient(), applicationId).then(
+      value => { if (!cancelled) setResult(value) },
+      () => { if (!cancelled) setResult({ ok: false, message: 'Unable to load actual commission.' }) },
+    )
+    return () => { cancelled = true }
+  }, [applicationId])
+  if (!result) return <p role="status">Loading actual commission…</p>
+  if (!result.ok) return <p role="alert">{result.message}</p>
+  const { snapshot } = result
+  const events = [...snapshot.accounts.flatMap(account => account.events), ...snapshot.unattributedEvents]
+  return events.length ? <>
+    <p>Net actual {pipelineMoney(snapshot.totals.net_actual_cents)}</p>
+    <ul>{events.map(event => <li key={event.id}>{formatCommissionEventTypeLabel(event.event_type)} · {pipelineMoney(event.amount_cents)}</li>)}</ul>
+  </> : <p>No visible commission payments.</p>
+}
+
+export default function MasterPipelineClientPanel({ householdId, onRevenueChanged }: {
+  householdId: string
+  onRevenueChanged: () => void
+}) {
+  const [revision, setRevision] = useState(0)
+  const [panel, setPanel] = useState<Awaited<ReturnType<typeof loadPanel>>>()
+  const [commissionCase, setCommissionCase] = useState<string>()
+  useEffect(() => {
+    let cancelled = false
+    void loadPanel(householdId).then(value => { if (!cancelled) setPanel(value) })
+    return () => { cancelled = true }
+  }, [householdId, revision])
+
+  return <div className="master-drawer-body">
+    <div className="master-drawer-actions">
+      <Link to={crmHouseholdPath(householdId)}>Open household workspace</Link>
+      <button type="button" className="crm-text-btn" onClick={() => setRevision(value => value + 1)}>Refresh details</button>
+    </div>
+    {!panel ? <p role="status">Loading client details…</p> : <>
+      <section>
+        <h3>Opportunities</h3>
+        <Result result={panel.opportunities}>{items => items.length ? <ul className="master-detail-list">{items.map(item => <li key={item.id}>
+          <Link to={crmOpportunityPath(item.id)}>{item.title}</Link>
+          <p>{[item.service_vertical?.name, item.presented_product, item.stage?.name, formatOpportunityStatusLabel(item.status)].filter(Boolean).join(' · ')}</p>
+          {item.next_action || item.next_action_due_at ? <p>{item.next_action ?? 'Follow-up'}{item.next_action_due_at ? ` · ${formatDateLabel(item.next_action_due_at)}` : ''}</p> : null}
+          {panel.quotes.status === 'fulfilled' && panel.estimates.status === 'fulfilled' ?
+            <OpportunityRevenue key={`${item.id}:${panel.estimates.value.get(item.id)}`} item={item}
+              estimate={panel.estimates.value.get(item.id)} quotes={panel.quotes.value.filter(quote => quote.opportunity_id === item.id)}
+              onChanged={() => { setRevision(value => value + 1); onRevenueChanged() }} />
+            : <p role="alert">Revenue and priced quote options are unavailable.</p>}
+        </li>)}</ul> : <p>No visible opportunities.</p>}</Result>
+      </section>
+      <InsuranceQuotesWidget householdId={householdId} />
+      <section>
+        <h3>Commissions</h3>
+        <Result result={panel.commissions}>{({ applications, expected, service }) => <>
+          {!applications.length && !service.length ? <p>No visible production commissions.</p> : null}
+          {applications.map(application => <div key={application.id} className="master-client-section">
+            <Link to={crmProductionPath(application.id)}>{application.product?.name ?? 'Policy application'}</Link>
+            {(expected.get(application.id) ?? []).map(row => <p key={row.id}>
+              {row.advisor_display_name ?? 'Writing advisor'} · Expected {pipelineMoney(row.expected_compensation_cents)}
+            </p>)}
+            <button type="button" className="crm-text-btn" aria-expanded={commissionCase === application.id}
+              onClick={() => setCommissionCase(previous => previous === application.id ? undefined : application.id)}>
+              {commissionCase === application.id ? 'Hide actual commission' : 'Show actual commission'}
+            </button>
+            {commissionCase === application.id ? <ActualCommission applicationId={application.id} /> : null}
+          </div>)}
+          {service.map(row => {
+            const record = Array.isArray(row.service_production_records) ? row.service_production_records[0] : row.service_production_records
+            const advisor = Array.isArray(row.advisor_profiles) ? row.advisor_profiles[0] : row.advisor_profiles
+            return <p key={row.id}>{record?.product_name ?? 'Service case'} · {advisor?.display_name ?? 'Advisor'} · Expected {pipelineMoney(row.expected_cents)}</p>
+          })}
+        </>}</Result>
+      </section>
+      <section>
+        <h3>Notes</h3>
+        <Result result={panel.notes}>{notes => notes.length ? <ul className="master-detail-list">
+          {notes.map(note => <li key={note.id}><strong>{note.author_display_name ?? 'CRM user'}</strong><p className="master-note">{note.body}</p></li>)}
+        </ul> : <p>No notes.</p>}</Result>
+        <Link to={`${crmHouseholdPath(householdId)}?tab=notes`}>Manage household notes</Link>
+      </section>
+      <section>
+        <h3>Follow-ups</h3>
+        <Result result={panel.tasks}>{tasks => tasks.length ? <ul>
+          {tasks.map(task => <li key={task.id}>{task.title}{task.due_date ? ` · ${formatDateLabel(task.due_date)}` : ''}</li>)}
+        </ul> : <p>No open follow-up tasks.</p>}</Result>
+        <Link to={`${crmHouseholdPath(householdId)}?tab=tasks`}>Manage household tasks</Link>
+      </section>
+    </>}
+  </div>
+}

@@ -483,6 +483,7 @@ export async function fetchOpportunities(
  */
 export async function fetchPipelineOpportunities(
   supabase: SupabaseClient,
+  householdId?: string,
 ): Promise<OpportunityListItem[]> {
   const items: OpportunityListItem[] = []
   let afterId: string | null = null
@@ -490,6 +491,7 @@ export async function fetchPipelineOpportunities(
   for (;;) {
     let query = supabase.from('opportunities').select(OPPORTUNITY_LIST_SELECT)
       .is('deleted_at', null).order('id', { ascending: true }).limit(pageSize)
+    if (householdId) query = query.eq('household_id', householdId)
     if (afterId) query = query.gt('id', afterId)
     const { data, error } = await query
     if (error) throw error

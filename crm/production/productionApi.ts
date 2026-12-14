@@ -509,14 +509,18 @@ export async function fetchProductionApplicationById(
 export async function fetchHouseholdProductionApplications(
   supabase: SupabaseClient,
   householdId: string,
+  options?: { all?: boolean },
 ): Promise<ProductionApplicationDetail[]> {
   if (!householdId.trim()) return []
-  const { data, error } = await supabase
+  const query = () => supabase
     .from('policy_applications')
     .select(APPLICATION_DETAIL_SELECT)
     .eq('household_id', householdId)
     .is('deleted_at', null)
     .order('updated_at', { ascending: false })
+  const { data, error } = options?.all
+    ? { data: await readAllPages((start, end) => query().order('id').range(start, end)), error: null }
+    : await query()
   if (error) throw error
   return (data as unknown as RawDetailRow[])
     .map(mapDetail)

@@ -1,4 +1,5 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { readAllPages } from '../../lib/readAllPages'
 import { enrichHouseholdActivityMetadata } from '../../platform/activities'
 import type { CreateHouseholdNoteInput, HouseholdActivityRecord, HouseholdNote } from './types'
 
@@ -192,20 +193,21 @@ function normalizeActivityRow(
 export async function fetchHouseholdNotes(
   supabase: SupabaseClient,
   householdId: string,
-  options?: { limit?: number },
+  options?: { limit?: number; all?: boolean },
 ): Promise<HouseholdNote[]> {
-  const limit = options?.limit ?? TIMELINE_FETCH_LIMIT
-  const { data, error } = await supabase
+  const query = () => supabase
     .from('notes')
     .select(NOTE_SELECT)
     .eq('household_id', householdId)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
-    .limit(limit)
 
-  if (error) throw error
+  const result = options?.all
+    ? { data: await readAllPages((start, end) => query().order('id').range(start, end)), error: null }
+    : await query().limit(options?.limit ?? TIMELINE_FETCH_LIMIT)
+  if (result.error) throw result.error
 
-  const rows = (data ?? []) as Record<string, unknown>[]
+  const rows = (result.data ?? []) as Record<string, unknown>[]
   const authorIds = rows.map((row) => String(row.author_user_id))
   const advisorNames = await fetchAdvisorDisplayNamesByUserId(supabase, authorIds)
   return rows.map((row) => normalizeNoteRow(row, advisorNames))
