@@ -1,1 +1,21 @@
 .crm-sales-board{display:flex;gap:1rem;overflow-x:auto;align-items:flex-start;padding:.25rem 0 1rem}.crm-sales-board-column{flex:0 0 300px;min-width:0;background:#f2f5f9;border:1px solid #d5dfeb;border-radius:12px;padding:14px}.crm-sales-board-column>h3{display:flex;justify-content:space-between;gap:12px;margin:0 0 14px}.crm-sales-board-column .crm-pipeline-card{margin:0 0 8px}.crm-sales-board-parallel{font-size:.85rem;margin:0 0 18px;color:#475569}.crm-pipeline-layout{display:flex;gap:.5rem;flex-wrap:wrap}.crm-pipeline-layout button{min-height:44px}@media(max-width:700px){.crm-sales-board{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible}.crm-sales-board-column{width:auto;max-width:100%;box-sizing:border-box}}
+
+.vertical-board,.vertical-board>section,.crm-sales-pipeline,.crm-sales-pipeline>.crm-panel{min-width:0;max-width:100%;box-sizing:border-box}
+.vertical-board h2{font-size:1.3rem;color:#172840;margin:.6rem 0}
+.vertical-track,.vertical-lanes{display:flex;gap:.35rem;align-items:stretch}
+.vertical-track{overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:.8rem}
+.vertical-band{--band:#45758c;flex:none;border-radius:9px;overflow:hidden;background:#eff3f7}
+.vertical-band[data-group=discovery]{--band:#3466a0}.vertical-band[data-group=presented]{--band:#765495}.vertical-band[data-group=started]{--band:#986326}.vertical-band[data-group=processing]{--band:#237b76}.vertical-band[data-group=won]{--band:#397147}.vertical-band[data-group=lost]{--band:#98555e}
+.vertical-band>h3{background:var(--band);color:white;font-size:.85rem;font-weight:650;margin:0;padding:.6rem .8rem}
+.vertical-lane{width:clamp(170px,16vw,232px);padding:.6rem;min-height:15rem;box-sizing:border-box}.vertical-lane[data-over=true]{outline:3px solid var(--band);outline-offset:-3px}
+.vertical-lane h4{color:#20334a;font-size:.84rem;display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin:.2rem 0 .8rem}
+.vertical-lane h4 span{background:#fff;padding:.1rem .42rem;border-radius:20px;color:#46566e}.vertical-lane ul{display:grid;gap:.4rem;list-style:none;margin:0;padding:0}
+.vertical-client,.vertical-overlay{background:white;color:#172840;border:1px solid #d5dfe7;border-radius:6px;display:flex;align-items:center;box-shadow:0 1px 2px #21364d12}
+.vertical-name{flex:1;min-width:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;font-size:.86rem;font-weight:600;min-height:42px;padding:.5rem;cursor:grab;overflow-wrap:anywhere}
+.vertical-client[data-dragging=true]{opacity:.35}.vertical-move{position:relative;color:#485e76;padding:.5rem;cursor:pointer}.vertical-move select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.vertical-move:focus-within{outline:2px solid #456887}.vertical-overlay{padding:.6rem}.vertical-choice{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border:1px solid #a9b7c6;padding:.7rem}
+.board-toolbar{position:relative;display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin:.5rem 0}
+.board-vertical-picker{position:relative;z-index:2;color:#162f4a}.board-vertical-picker summary{cursor:pointer;padding:.6rem .85rem;border:1px solid #b9c9d9;background:white;border-radius:.5rem}.board-vertical-picker summary strong{margin-left:.45rem}
+.board-picker-options{position:absolute;top:calc(100% + .3rem);left:0;min-width:min(270px,80vw);max-height:50vh;overflow:auto;background:white;box-shadow:0 5px 20px #17284029;border:1px solid #c9d5df;border-radius:.5rem;padding:.6rem}
+.board-picker-options label,.board-picker-options button,.board-picker-options input{display:block;width:100%;box-sizing:border-box}.board-picker-options button{text-align:left;border:0;background:white;border-radius:.35rem;padding:.6rem}.board-picker-options button:hover,.board-picker-options button[aria-pressed=true]{background:#eaf1fa;color:#143664}.board-picker-options input{margin:.3rem 0 .5rem;padding:.45rem}
+.vertical-choice:not([open]){display:none}.vertical-choice[open]{max-width:min(32rem,90vw);border-radius:.75rem;padding:1.1rem}.vertical-choice::backdrop{background:#17284066}.vertical-choice strong{flex-basis:100%}
+.board-toolbar .crm-pipeline-layout button[aria-pressed=true]{background:#102b4a;color:white;border-color:#102b4a}
